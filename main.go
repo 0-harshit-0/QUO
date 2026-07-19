@@ -25,8 +25,6 @@ func QuitBrowser() {
 }
 
 func main() {
-	LoadConfigs()
-
 	_, file, err := NewLogger()
 	if err != nil {
 		panic(err)
@@ -34,6 +32,10 @@ func main() {
 	defer file.Close()
 
 	Logger.Info("Starting Browser")
+
+	// load settings and files
+	LoadNodes()
+	LoadSettings()
 
 	// initial prints
 	asciiName := `------------------------ __ _ _   _  ___ -------------------------
@@ -43,10 +45,6 @@ func main() {
 -------------------------- |_| -----------------------------------
 `
 	fmt.Println(strings.ReplaceAll(asciiName, "-", " "))
-
-	// load settings and files
-	LoadSettings()
-	LoadNodes()
 
 	// the quick-sync
 	CreateTransport()

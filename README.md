@@ -45,8 +45,9 @@ A Decentralized CLI Browser Concept
 - https://github.com/quic-go/quic-go/wiki/UDP-Buffer-Sizes | sysctl -w kern.ipc.maxsockbuf=8441037
 
 ### Settings
-- Receiver: if this is off then the browser works offline only. It cannot sync or search external webpages.
-- Allow Sync: if this is off, then even if the receiver is enabled, no will be able to get the copy of your nodes.
+- Sync: if this is off, then the browser is completely disconnected from nodes.
+- SendNodes: if this is off, then the browser never shares its nodes.
+- ReceiveNodes: if this is off then the browser never saves any received nodes.
 
 
 ## TO-DO

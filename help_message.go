@@ -44,13 +44,13 @@ func NInput() int {
 
 func HelpMenu() {
 	msgs := []string{
-		0:  "Quit the browser",
+		0:  "Quit",
 		1:  "Browser commands",
 		2:  "Browser state",
 		3:  "New tab",
 		4:  "Switch tab",
 		5:  "Close current tab",
-		6:  "Search",
+		6:  "Search Webpages",
 		7:  "Close Webpage",
 		8:  "",
 		9:  "Sync Nodes",
@@ -150,14 +150,16 @@ func HelpMenu() {
 					Completed: completed,
 				}
 
+				// halts here until served
 				<-completed
 			}
 		case 7:
 			CloseHost(Tabs[CurrentTabID])
 		case 9:
-			// check if nodes are alive and update the webpages list
-			// SyncNodes()
+			// check if nodes are alive and update the list
+			SyncNodes()
 		case 10:
+			// if we add the nodes manually
 			LoadNodes()
 			fmt.Printf("\n%d Nodes found", len(AllNodes))
 		case len(msgs) - 1:

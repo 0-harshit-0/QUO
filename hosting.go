@@ -2,14 +2,14 @@ package main
 
 import (
 	"context"
-	"time"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"time"
 )
 
-func Host(path string, name string, port uint16) (*http.Server, error) {
+func StartHost(path string, name string, port uint16) (*http.Server, error) {
 	Logger.Info("Starting Server")
 
 	info, err := os.Stat(path)
@@ -48,6 +48,7 @@ func Host(path string, name string, port uint16) (*http.Server, error) {
 
 	return srv, nil
 }
+
 func CloseHost(t *tab) {
 	if t.serving == true {
 		Logger.Info("Closing", "port", t.port)

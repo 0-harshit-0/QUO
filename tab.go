@@ -64,7 +64,7 @@ func (t *tab) run() {
 					continue
 				}
 
-				srv, err := Host(Webpages[cmd.PageIndex].Path, Webpages[cmd.PageIndex].Name, t.port)
+				srv, err := StartHost(Webpages[cmd.PageIndex].Path, Webpages[cmd.PageIndex].Name, t.port)
 				if err != nil {
 					fmt.Println(err)
 					cmd.Completed <- true

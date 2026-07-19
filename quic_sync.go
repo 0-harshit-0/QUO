@@ -254,7 +254,7 @@ func processRecvData(ip net.Addr, steam *quic.Stream, data string) {
 		return
 	}
 
-	// if sync not allowed the client side will get no connection error(alive but not interested in sharing) and no data
+	// if sync not allowed the client side will get no connection error and no data (alive but not interested in sharing)
 	if strings.TrimSpace(substrings[0]) == "1" && Settings.SendNodes {
 		Logger.Info("Sending Nodes", "client IP", ip)
 
@@ -264,7 +264,7 @@ func processRecvData(ip net.Addr, steam *quic.Stream, data string) {
 		}
 
 		payload := "n" + "," + strings.Join(nodes, ",") + "," + "0"
-		Logger.Info("Nodes", "nodes", payload)
+		// Logger.Info("Nodes", "nodes", payload)
 		send(steam, payload)
 
 		return
@@ -294,7 +294,6 @@ func processRecvData(ip net.Addr, steam *quic.Stream, data string) {
 
 func Receiver() {
 	if tr == nil {
-		ReceiverStarted = false
 		return
 	}
 
