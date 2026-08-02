@@ -165,7 +165,7 @@ func generateServerTLSConfig() (*tls.Config, error) {
 }
 func generateClientTLSConfig() *tls.Config {
 	return &tls.Config{
-		NextProtos: []string{"quic-echo-example"},
+		NextProtos: []string{"quic-echo"},
 
 		// InSecureSkipVerify is required for self-signed development certs
 		// WARNING: Do not use this in production!

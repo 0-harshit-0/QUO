@@ -12,7 +12,7 @@ type nodeJson struct {
 }
 
 // user can update the JSON manually. No need to restart the browser
-var nodesFileName = Configs.JsonConfigsDir + "/nodes.json"
+var nodesFileName = Configs.JsonConfigsDir + "/nodes.jsonl"
 var AllNodes []nodeJson
 var nodesToSave []nodeJson
 
@@ -21,7 +21,7 @@ func LoadNodes() {
 
 	AllNodes = AllNodes[:0]
 
-	nodes, err := ReadJson[[]nodeJson](nodesFileName)
+	nodes, err := ReadJsonl[nodeJson](nodesFileName)
 	if err != nil {
 		Logger.Error("Error loading nodes", "error", err)
 		return
@@ -47,7 +47,6 @@ func UpdateNodes(ip string, port int) {
 
 	nodesToSave = append(nodesToSave, newNode)
 }
-
 func SaveNodes() {
 	Logger.Info("Saving nodes")
 	path := nodesFileName
@@ -61,4 +60,8 @@ func SaveNodes() {
 
 	os.WriteFile(path, out, 0644)
 	nodesToSave = nodesToSave[:0]
+}
+
+func SyncNodes() {
+
 }

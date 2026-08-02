@@ -55,3 +55,4 @@ A Decentralized CLI Browser Concept
 - Clean variables like `Webpages` after user goes back to main user input.
 - anyone can send nodes, without limit. add some rate limit to receiving nodes and the receivers.
 - HTML Parser
+- Dependency injection
