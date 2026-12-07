@@ -3,33 +3,43 @@ package main
 import (
 	"fmt"
 	"strings"
+
+	"browser/quo/logger"
+	"browser/quo/tab"
 )
 
-var Shutdown = make(chan struct{})
+var shutdown = make(chan struct{})
 var ConfigDir string = "config"
 var CacheDir string = "cache"
 var ReceiverStarted bool = false
 
 func BrowserState() {
-	ips := GetLocalIPs()
+	// ip, err := GetIPToUse()
+	// if err != nil {
+	// 	fmt.Printf("Error getting addresses: %v\n", err)
+	// 	return
+	// }
 
-	fmt.Printf("Current Tab: %d | Total tabs: %d | IP: %v | Receiver: %t\n", CurrentTabID, len(Tabs), ips, ReceiverStarted)
+	fmt.Printf("Current Tab: %d | Total tabs: %d | Current IP: %v | Receiver Started: %t | Nodes: %d\n",
+		tab.CurrentTabID, len(tab.Tabs), "ip", ReceiverStarted, len(AllNodes))
 }
 func QuitBrowser() {
 	//  When the channel(pipe) is closed, it signals each tab and closes active host.
 	//  After this it returns and the HelpMessage loop ends, which closes of the last goroutine and leads to a graceful shutdown
-	close(Shutdown)
-	Tabs = nil
+	close(shutdown)
+	tab.Tabs = nil
 }
 
 func main() {
-	_, file, err := NewLogger()
+	file, err := logger.Init(CacheDir)
 	if err != nil {
 		panic(err)
 	}
 	defer file.Close()
 
-	Logger.Info("Starting Browser")
+	logger.Log.Info("Starting Browser")
+
+	tab.Init(shutdown)
 
 	// start a common winsock for the whole program
 	InitWinsock()
@@ -52,8 +62,8 @@ func main() {
 	// the quick-sync receiver
 	RecvFrom()
 
-	// start the browser, by starting a tab, etc.
-	NewTab()
+	// starting a tab
+	tab.NewTab()
 
 	// show the browser state
 	BrowserState()
@@ -68,5 +78,5 @@ func main() {
 	}()
 	<-done
 
-	Logger.Info("Closing Browser")
+	logger.Log.Info("Closing Browser")
 }

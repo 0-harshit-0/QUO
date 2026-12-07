@@ -1,13 +1,13 @@
 package main
 
 import (
+	"browser/quo/logger"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
-	// "fmt"
 )
 
 // each webpage has a hash: randomly 3 files, could be the same file, randomly 3 lines from each, along with the author name etc, and create a hash
@@ -120,7 +120,7 @@ func UpdateHistory(name string) error {
 		return err
 	}
 
-	Logger.Info("Update webpages history")
+	logger.Log.Info("Update webpages history")
 	return os.WriteFile(path, out, 0644)
 }
 

@@ -7,6 +7,9 @@ import (
 	"net"
 	"strconv"
 	"strings"
+
+	"browser/quo/logger"
+
 )
 
 var recvPort int = 49152
@@ -80,7 +83,7 @@ func createUDPSocket() *net.UDPConn {
 func send(conn *net.UDPConn, dstPort int, dstAddr string, msg string) {
 	ip := net.ParseIP(dstAddr)
 	if ip == nil {
-		Logger.Error("Invalid IPv4 address")
+		logger.Log.Error("Invalid IPv4 address")
 		return
 	}
 
@@ -89,11 +92,11 @@ func send(conn *net.UDPConn, dstPort int, dstAddr string, msg string) {
 		Port: dstPort,
 	}
 
-	Logger.Info("Sending a packet...", "port", dstPort, "addr", dstAddr, "data", msg)
+	logger.Log.Info("Sending a packet...", "port", dstPort, "addr", dstAddr, "data", msg)
 
 	_, err := conn.WriteToUDP([]byte(msg), addr)
 	if err != nil {
-		Logger.Error("Not able to send packet", "error", err)
+		logger.Log.Error("Not able to send packet", "error", err)
 	}
 }
 
@@ -104,14 +107,14 @@ func recv(conn *net.UDPConn) {
 	for {
 		n, addr, err := conn.ReadFromUDP(buf)
 		if err != nil {
-			Logger.Error("Error receiving data", "error", err)
+			logger.Log.Error("Error receiving data", "error", err)
 			return
 		}
 
 		recvFromIP := addr.IP.String()
 		recvData := string(buf[:n])
 
-		Logger.Info("Received a packet...",
+		logger.Log.Info("Received a packet...",
 			"port", recvPort,
 			"addr", recvFromIP,
 			"data_size", n,
@@ -169,7 +172,7 @@ func RecvFrom() bool {
 	conn = createUDPSocket()
 	go recv(conn)
 
-	Logger.Info("Receiver started", "port", recvPort)
+	logger.Log.Info("Receiver started", "port", recvPort)
 	ReceiverStarted = true
 
 	return true

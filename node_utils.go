@@ -1,6 +1,7 @@
 package main
 
 import (
+	"browser/quo/logger"
 	"encoding/json"
 	"os"
 )
@@ -14,11 +15,11 @@ type nodeJson struct {
 var AllNodes []nodeJson
 
 func LoadNodes() {
-	Logger.Info("Loading Nodes Config File")
+	logger.Log.Info("Loading Nodes Config File")
 
 	nodes, err := ReadJson[[]nodeJson](ConfigDir + "/nodes.json")
 	if err != nil {
-		Logger.Error("Error loading nodes", "error", err)
+		logger.Log.Error("Error loading nodes", "error", err)
 		return
 	}
 
@@ -47,10 +48,10 @@ func SaveNodes() {
 	// write back to file
 	out, err := json.MarshalIndent(AllNodes, "", "  ")
 	if err != nil {
-		Logger.Error("Error saving nodes", "error", err)
+		logger.Log.Error("Error saving nodes", "error", err)
 		return
 	}
 
-	Logger.Info("Saving nodes")
+	logger.Log.Info("Saving nodes")
 	os.WriteFile(path, out, 0644)
 }

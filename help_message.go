@@ -6,6 +6,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"browser/quo/logger"
+	"browser/quo/tab"
 )
 
 var reader = bufio.NewReader(os.Stdin)
@@ -52,6 +55,10 @@ func HelpMenu() {
 		fmt.Print("\nEnter command: ")
 		input := NInput()
 
+		// clearScreen()
+
+		logger.Log.Info("Input command", "command", input)
+
 		switch input {
 		case 0:
 			fmt.Println("ta! ta!")
@@ -62,26 +69,26 @@ func HelpMenu() {
 		case 2:
 			PrintInRows(6, msgs)
 		case 3:
-			NewTab()
+			tab.NewTab()
 		case 4:
 			fmt.Println("Available Tabs: ")
-			// show the user if the tab is already serving something. Its still switchable
-			for _, tab := range Tabs {
-				if tab.serving {
-					fmt.Printf("%d - Running a host on %d\n", tab.id, tab.port)
+			// show the user if the tab is already serving something. Its still switchable!
+			for _, tabData := range tab.Tabs {
+				if tabData.Serving {
+					fmt.Printf("%d - Running a host on %d\n", tabData.ID, tabData.Port)
 				} else {
-					fmt.Printf("%d - Available\n", tab.id)
+					fmt.Printf("%d - Available\n", tabData.ID)
 				}
 			}
 
 			fmt.Print("\nTab Id: ")
 			switchTabID := NInput()
-			SwitchTab(switchTabID)
+			tab.SwitchTab(switchTabID)
 		case 5:
-			CloseTab(CurrentTabID)
+			tab.CloseTab(tab.CurrentTabID)
 		case 6:
 			ReadWebpagesHistory()
-			currentTab := Tabs[CurrentTabID]
+			currentTab := tab.GetCurrentTab()
 			// if currentTab.serving {
 			//     fmt.Printf("Already serving at port: %d\n", currentTab.port)
 			//     continue
@@ -123,20 +130,34 @@ func HelpMenu() {
 			}
 
 			if searchIndex != 0 {
-				// this "completed" channel is only to know that the server has opened. Now we can move to different commands
+				if currentTab == nil {
+					fmt.Println("No open tab. Open a tab first.")
+					continue
+				}
+
+				pageIdx := searchIndex - 1
+				if pageIdx < 0 || pageIdx >= len(Webpages) {
+					fmt.Println("Webpage not found")
+					continue
+				}
+
 				completed := make(chan bool)
 
-				// send the query to tab channel
-				currentTab.command <- Command{
+				currentTab.Command <- tab.Command{
 					Action:    "start_server",
-					PageIndex: searchIndex - 1,
+					PageName:  Webpages[pageIdx].Name,
+					PagePath:  Webpages[pageIdx].Path,
 					Completed: completed,
 				}
 
 				<-completed
+
+				if err := UpdateHistory(Webpages[pageIdx].Name); err != nil {
+					fmt.Println(err)
+				}
 			}
 		case 7:
-			CloseHost(Tabs[CurrentTabID])
+			tab.GetCurrentTab().CloseHost()
 		case 9:
 			SyncNodes()
 		case len(msgs) - 1:

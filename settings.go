@@ -1,6 +1,7 @@
 package main
 
 import (
+	"browser/quo/logger"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,12 +17,12 @@ type settingsJson struct {
 var Settings settingsJson
 
 func LoadSettings() {
-	Logger.Info("Loading Settings Config File")
+	logger.Log.Info("Loading Settings Config File")
 
 	var err error
 	Settings, err = ReadJson[settingsJson](ConfigDir + "/settings.json")
 	if err != nil {
-		Logger.Error("Cannot load settings file", "error", err)
+		logger.Log.Error("Cannot load settings file", "error", err)
 		return
 	}
 }
@@ -56,11 +57,11 @@ func UpdateSetting(id int) error {
 		fmt.Println("\nInvalid setting")
 	}
 
-	Logger.Info("Updating Settings Config File")
+	logger.Log.Info("Updating Settings Config File")
 
 	data, err := json.MarshalIndent(Settings, "", "  ")
 	if err != nil {
-		Logger.Error("Settings did not updated", "error", err)
+		logger.Log.Error("Settings did not updated", "error", err)
 		return err
 	}
 
