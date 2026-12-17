@@ -14,13 +14,9 @@ A CLI Browser
 ## Concepts
 
 ### Browser
-<<<<<<< Updated upstream
-- Shutdown channel is the global channel that shutsdown all the tab. The command channel is local channel that only has access to a particular tab
-=======
 
 - Running in the main thread
 - Shutdown channel is the global channel that shutsdown all the tab. It closes all the hosts first and then simply set the tabs to nil.
->>>>>>> Stashed changes
 
 ### User Input
 
@@ -53,18 +49,13 @@ A CLI Browser
 - 0 has no use at the moment.
 
 ### Settings
-<<<<<<< Updated upstream
-- Receiver: if this is off then the browser works offline only. It cannot sync or search external webpages.
-- Allow Sync: if this is off, then even if the receiver is enabled, no will be able to get the copy of your nodes.
-=======
 
 - Sync: if this is off, then the browser is completely disconnected from nodes.
 - SendNodes: if this is off, then the browser never shares its nodes.
 - ReceiveNodes: if this is off then the browser never saves any received nodes.
->>>>>>> Stashed changes
 
 ## TO-DO
 
-- Implement QUIC
+- Implement QUIC. Right now it is a simply UDP.
 - Clean variables like `Webpages` after user goes back to main user input.
 - anyone can send nodes, without limit. add some rate limit to receiving nodes and the receivers.
