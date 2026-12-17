@@ -65,7 +65,11 @@ func main() {
 	}
 
 	// quick-sync
-	quicksync.Init(nodeStore, Settings.AllowSync, Settings.Receiver)
+	quicksync.Init(nodeStore, quicksync.Options{
+		Sync:         Settings.Sync,
+		SendNodes:    Settings.SendNodes,
+		ReceiveNodes: Settings.ReceiveNodes,
+	})
 	defer quicksync.Cleanup()
 	quicksync.RecvFrom()
 

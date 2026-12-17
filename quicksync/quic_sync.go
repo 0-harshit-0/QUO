@@ -11,31 +11,41 @@ import (
 
 const recvPort = 49152
 
+type Options struct {
+	Sync         bool
+	SendNodes    bool
+	ReceiveNodes bool
+}
+
 var (
 	ReceiverStarted bool
 	nodeStore       *nodes.Store
-	allowSync       bool
-	receiverEnabled bool
+	opts            Options
 )
 
-// Init configures quicksync and runs any platform startup (e.g., WSAStartup on Windows).
-func Init(store *nodes.Store, allowSyncSetting, receiverSetting bool) {
+// Init configures quicksync and only initializes platform networking when Sync is true.
+func Init(store *nodes.Store, options Options) {
 	nodeStore = store
-	allowSync = allowSyncSetting
-	receiverEnabled = receiverSetting
+	opts = options
+
+	if !opts.Sync {
+		logger.Log.Info("Sync is disabled; running offline")
+		return
+	}
+
 	initPlatform()
 }
 
-// Cleanup closes the active socket and runs platform teardown (e.g., WSACleanup on Windows).
+// Cleanup closes the active socket and runs platform teardown (safe no-op when offline).
 func Cleanup() {
 	cleanupPlatform()
 	ReceiverStarted = false
 }
 
 func RecvFrom() bool {
-	if !receiverEnabled {
-		fmt.Println("Receiver is disabled")
-		logger.Log.Info("Receiver is disabled")
+	if !opts.Sync {
+		fmt.Println("Sync is disabled (offline mode)")
+		logger.Log.Info("Sync is disabled; skipping receiver startup")
 		ReceiverStarted = false
 		return false
 	}
@@ -54,14 +64,18 @@ func RecvFrom() bool {
 }
 
 func SendTo(dstAddr, datatype, data, syncFlag string) error {
+	if !opts.Sync {
+		return nil
+	}
+
 	payload := datatype + "," + data + "," + syncFlag
 	sendPacket(recvPort, dstAddr, payload)
 	return nil
 }
 
 func SyncNodes() {
-	if !receiverEnabled || !ReceiverStarted || nodeStore == nil {
-		fmt.Println("Enable the Receiver first")
+	if !opts.Sync || !ReceiverStarted || nodeStore == nil {
+		fmt.Println("Sync is disabled")
 		return
 	}
 
@@ -81,7 +95,7 @@ func processRecvData(ip, data string) {
 
 	switch strings.TrimSpace(substrings[0]) {
 	case "1":
-		if !allowSync {
+		if !opts.SendNodes {
 			return
 		}
 
@@ -95,7 +109,7 @@ func processRecvData(ip, data string) {
 		SendTo(ip, "n", strings.Join(nodeList, ","), "0")
 
 	case "n":
-		if len(substrings) <= 2 {
+		if !opts.ReceiveNodes || len(substrings) <= 2 {
 			return
 		}
 
