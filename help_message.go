@@ -8,22 +8,17 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"browser/quo/logger"
+	"browser/quo/nodes"
+	"browser/quo/quicksync"
+	"browser/quo/tab"
+	"browser/quo/webpages"
 )
 
 var reader = bufio.NewReader(os.Stdin)
 
-func clearScreen() {
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.Command("cmd", "/c", "cls")
-	} else {
-		cmd = exec.Command("clear")
-	}
-	cmd.Stdout = os.Stdout
-	cmd.Run()
-}
-
-func SInput() string {
+func sInput() string {
 	line, err := reader.ReadString('\n')
 	if err != nil {
 		fmt.Println("Error reading input:", err)
@@ -31,7 +26,7 @@ func SInput() string {
 	return strings.TrimSpace(line)
 }
 
-func NInput() int {
+func nInput() int {
 	var input int
 	_, err := fmt.Scanln(&input)
 	if err != nil {
@@ -42,7 +37,27 @@ func NInput() int {
 	return input
 }
 
-func HelpMenu() {
+func printInRows(rows int, msgs []string) {
+	cols := (len(msgs) + rows - 1) / rows
+	for r := 0; r < rows; r++ {
+		if r%3 == 0 {
+			fmt.Println()
+		}
+		for c := 0; c < cols; c++ {
+			i := c*rows + r
+			if i < len(msgs) {
+				if len(msgs[i]) == 0 {
+					fmt.Printf("%-25s", fmt.Sprintf(""))
+				} else {
+					fmt.Printf("%-25s", fmt.Sprintf("%d - %s", i, msgs[i]))
+				}
+			}
+		}
+		fmt.Println()
+	}
+}
+
+func HelpMenu(pages *webpages.Store, nodeStore *nodes.Store) {
 	msgs := []string{
 		0:  "Quit",
 		1:  "Browser commands",
@@ -58,12 +73,16 @@ func HelpMenu() {
 		11: "",
 		"Settings",
 	}
-	PrintInRows(6, msgs)
+	printInRows(6, msgs)
 
 	for {
 		// input
 		fmt.Print("\nEnter command: ")
-		input := NInput()
+		input := nInput()
+
+		// clearScreen()
+
+		logger.Log.Info("Input command", "command", input)
 
 		clearScreen()
 
@@ -75,43 +94,41 @@ func HelpMenu() {
 			QuitBrowser()
 			return
 		case 1:
-			PrintInRows(6, msgs)
+			BrowserState(nodeStore)
 		case 2:
-			BrowserState()
+			printInRows(6, msgs)
 		case 3:
-			NewTab()
+			tab.NewTab()
 		case 4:
 			fmt.Println("Available Tabs: ")
-			// show the user if the tab is already serving something. Its still switchable
-			for _, tab := range Tabs {
-				if tab.serving {
-					fmt.Printf("%d - Running a host on %d\n", tab.id, tab.port)
+			// show the user if the tab is already serving something. Its still switchable!
+			for _, tabData := range tab.Tabs {
+				if tabData.Serving {
+					fmt.Printf("%d - Running a host on %d\n", tabData.ID, tabData.Port)
 				} else {
-					fmt.Printf("%d - Available\n", tab.id)
+					fmt.Printf("%d - Available\n", tabData.ID)
 				}
 			}
 
 			fmt.Print("\nTab Id: ")
-			switchTabID := NInput()
-			SwitchTab(switchTabID)
+			switchTabID := nInput()
+			tab.SwitchTab(switchTabID)
 		case 5:
-			CloseTab(CurrentTabID)
+			tab.CloseTab(tab.CurrentTabID)
 		case 6:
-			ReadWebpagesHistory()
-			currentTab := Tabs[CurrentTabID]
-			// if currentTab.serving {
-			//     fmt.Printf("Already serving at port: %d\n", currentTab.port)
-			//     continue
-			// }
+			if err := pages.LoadHistory(); err != nil {
+				logger.Log.Error("Failed to load history", "error", err)
+			}
+			currentTab := tab.GetCurrentTab()
 
 			fmt.Println("Last Visited: ")
-			ListWebpages()
+			pages.List()
 
-			searchIndex := 1 // default to first webpage
+			searchIndex := 1
 
 			for {
 				fmt.Print("\nSearch query (use -y {id} to open the page or -n to go back): ")
-				searchQuery := strings.TrimSpace(SInput())
+				searchQuery := strings.TrimSpace(sInput())
 				parts := strings.Fields(searchQuery)
 
 				if len(parts) == 0 {
@@ -125,7 +142,6 @@ func HelpMenu() {
 							fmt.Println("invalid number")
 							continue
 						}
-
 						searchIndex = n
 					}
 					break
@@ -134,40 +150,45 @@ func HelpMenu() {
 					break
 				}
 
-				// if user did not perform any operation, that means they are searching for something
-				SearchWebpagesFolder(searchQuery)
-				ListWebpages()
+				pages.Search(searchQuery)
+				pages.List()
 			}
 
 			if searchIndex != 0 {
-				// this "completed" channel is only to know that the server has opened. Now we can move to different commands
-				completed := make(chan bool)
-
-				// send the query to tab channel
-				currentTab.command <- Command{
-					Action:    "start_server",
-					PageIndex: searchIndex - 1,
-					Completed: completed,
+				if currentTab == nil {
+					fmt.Println("No open tab. Open a tab first.")
+					continue
 				}
 
-				// halts here until served
+				page, ok := pages.Get(searchIndex - 1)
+				if !ok {
+					fmt.Println("Webpage not found")
+					continue
+				}
+
+				completed := make(chan bool)
+				currentTab.Command <- tab.Command{
+					Action:    "start_server",
+					PageName:  page.Name,
+					PagePath:  page.Path,
+					Completed: completed,
+				}
 				<-completed
+
+				if err := pages.UpdateHistory(page.Name); err != nil {
+					fmt.Println(err)
+				}
 			}
 		case 7:
-			CloseHost(Tabs[CurrentTabID])
+			tab.GetCurrentTab().CloseHost()
 		case 9:
-			// check if nodes are alive and update the list
-			SyncNodes()
-		case 10:
-			// if we add the nodes manually
-			LoadNodes()
-			fmt.Printf("\n%d Nodes found", len(AllNodes))
+			quicksync.SyncNodes()
 		case len(msgs) - 1:
 			ListSettings()
 
 			for {
 				fmt.Print("\nSelect the setting ID to update (0 to go back): ")
-				settingId := NInput()
+				settingId := nInput()
 
 				if settingId == 0 {
 					break

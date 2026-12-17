@@ -1,0 +1,6 @@
+{
+  "sync": false,
+  "send_nodes": false,
+  "receive_nodes": true,
+  "use_temp_ip6": true
+}

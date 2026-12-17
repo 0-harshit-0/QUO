@@ -1,6 +1,7 @@
 package main
 
 import (
+	"browser/quo/logger"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,16 +16,34 @@ type settingsJson struct {
 }
 
 // user should not update the JSON directly. Even if they do, only refresh it on broser start
-var settingsFileName = Configs.JsonConfigsDir + "/settings.json"
+var settingsFileName = ConfigDir + "/settings.json"
 var Settings settingsJson
 
+func ReadJson[T any](path string) (T, error) {
+	var data T
+
+	jsonData, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Printf("failed to read json file: %v\n", err)
+		return data, err
+	}
+
+	// Unmarshal the byte slice into the Response struct
+	if err := json.Unmarshal(jsonData, &data); err != nil {
+		fmt.Printf("failed to unmarshal json data: %v\n", err)
+		return data, err
+	}
+
+	return data, nil
+}
+
 func LoadSettings() {
-	Logger.Info("Loading Settings Config File")
+	logger.Log.Info("Loading Settings Config File")
 
 	var err error
 	Settings, err = ReadJson[settingsJson](settingsFileName)
 	if err != nil {
-		Logger.Error("Cannot load settings file", "error", err)
+		logger.Log.Error("Cannot load settings file", "error", err)
 		return
 	}
 }
@@ -50,7 +69,7 @@ func ListSettings() {
 }
 
 func UpdateSetting(id int) error {
-	Logger.Info("Updating Settings Config File")
+	logger.Log.Info("Updating Settings Config File")
 
 	switch id {
 	case 1:
@@ -67,10 +86,10 @@ func UpdateSetting(id int) error {
 
 	data, err := json.MarshalIndent(Settings, "", "  ")
 	if err != nil {
-		Logger.Error("Settings did not updated", "error", err)
+		logger.Log.Error("Settings did not updated", "error", err)
 		return err
 	}
 
-	// Logger.Info("Saved the Updated Settings Config File")
+	// logger.Log.Info("Saved the Updated Settings Config File")
 	return os.WriteFile(settingsFileName, data, 0644)
 }
