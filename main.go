@@ -6,6 +6,7 @@ import (
 
 	"browser/quo/logger"
 	"browser/quo/nodes"
+	"browser/quo/quicksync"
 	"browser/quo/tab"
 	"browser/quo/webpages"
 )
@@ -16,14 +17,8 @@ var CacheDir string = "data/cache"
 var ReceiverStarted bool = false
 
 func BrowserState(nodeStore *nodes.Store) {
-	// ip, err := GetIPToUse()
-	// if err != nil {
-	// 	fmt.Printf("Error getting addresses: %v\n", err)
-	// 	return
-	// }
-
 	fmt.Printf("Current Tab: %d | Total tabs: %d | Current IP: %v | Receiver Started: %t | Nodes: %d\n",
-		tab.CurrentTabID, len(tab.Tabs), "ip", ReceiverStarted, nodeStore.Count())
+		tab.CurrentTabID, len(tab.Tabs), quicksync.GetLocalIPs(), quicksync.ReceiverStarted, nodeStore.Count())
 }
 func QuitBrowser() {
 	//  When the channel(pipe) is closed, it signals each tab and closes active host.
@@ -41,10 +36,6 @@ func main() {
 
 	logger.Log.Info("Starting Browser")
 
-	// start a common winsock for the whole software
-	InitWinsock()
-	defer CleanupWinsock()
-
 	// initial prints
 	asciiName := `
 ------------------------ __ _ _   _  ___ -------------------------
@@ -57,9 +48,6 @@ func main() {
 
 	// load settings and files
 	LoadSettings()
-
-	// the quick-sync receiver
-	RecvFrom()
 
 	// starting a tab
 	tab.Init(shutdown)
@@ -75,6 +63,11 @@ func main() {
 	if err := nodeStore.Load(); err != nil {
 		logger.Log.Error("Failed to load nodes", "error", err)
 	}
+
+	// quick-sync
+	quicksync.Init(nodeStore, Settings.AllowSync, Settings.Receiver)
+	defer quicksync.Cleanup()
+	quicksync.RecvFrom()
 
 	// show the browser state
 	BrowserState(nodeStore)

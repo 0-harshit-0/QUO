@@ -1,13 +1,7 @@
-time=2026-12-17T11:42:40.492+05:30 level=INFO msg="Starting Browser"
-time=2026-12-17T11:42:40.492+05:30 level=INFO msg="Loading Settings Config File"
-time=2026-12-17T11:42:40.492+05:30 level=INFO msg="Loading Nodes Config File"
-time=2026-12-17T11:42:40.493+05:30 level=INFO msg="Opening New tab" tab=1
-time=2026-12-17T11:42:40.493+05:30 level=INFO msg="Switching to" tab=1
-time=2026-12-17T11:42:42.306+05:30 level=INFO msg="Input command" command=6
-time=2026-12-17T11:43:25.879+05:30 level=INFO msg="Input command" command=6
-time=2026-12-17T11:43:31.760+05:30 level=INFO msg="Open New Webpage" name=hello
-time=2026-12-17T11:43:31.760+05:30 level=INFO msg="Starting Server"
-time=2026-12-17T11:43:31.760+05:30 level=INFO msg="Serving host" name=hello addr=:49153
-time=2026-12-17T11:43:31.760+05:30 level=INFO msg="Update webpages history" name=hello
-time=2026-12-17T11:43:51.135+05:30 level=INFO msg="Input command" command=0
-time=2026-12-17T11:43:51.135+05:30 level=INFO msg="Closing Browser"
+time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Starting Browser"
+time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Loading Settings Config File"
+time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Opening New tab" tab=1
+time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Switching to" tab=1
+time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Loading Nodes Config File"
+time=2026-12-17T17:32:34.243+05:30 level=INFO msg="Input command" command=0
+time=2026-12-17T17:32:34.243+05:30 level=INFO msg="Closing Browser"

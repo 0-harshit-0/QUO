@@ -9,6 +9,7 @@ import (
 
 	"browser/quo/logger"
 	"browser/quo/nodes"
+	"browser/quo/quicksync"
 	"browser/quo/tab"
 	"browser/quo/webpages"
 )
@@ -175,7 +176,7 @@ func HelpMenu(pages *webpages.Store, nodeStore *nodes.Store) {
 		case 7:
 			tab.GetCurrentTab().CloseHost()
 		case 9:
-			nodeStore.Sync()
+			quicksync.SyncNodes()
 		case len(msgs) - 1:
 			ListSettings()
 
