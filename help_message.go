@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -83,10 +81,6 @@ func HelpMenu(pages *webpages.Store, nodeStore *nodes.Store) {
 		// clearScreen()
 
 		logger.Log.Info("Input command", "command", input)
-
-		clearScreen()
-
-		Logger.Info("Input command", "command", input)
 
 		switch input {
 		case 0:

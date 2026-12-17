@@ -1,7 +1,10 @@
-time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Starting Browser"
-time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Loading Settings Config File"
-time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Opening New tab" tab=1
-time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Switching to" tab=1
-time=2026-12-17T17:32:29.512+05:30 level=INFO msg="Loading Nodes Config File"
-time=2026-12-17T17:32:34.243+05:30 level=INFO msg="Input command" command=0
-time=2026-12-17T17:32:34.243+05:30 level=INFO msg="Closing Browser"
+time=2026-12-17T18:26:30.575+05:30 level=INFO msg="Starting Browser"
+time=2026-12-17T18:26:30.575+05:30 level=INFO msg="Loading Settings Config File"
+time=2026-12-17T18:26:30.575+05:30 level=INFO msg="Opening New tab" tab=1
+time=2026-12-17T18:26:30.575+05:30 level=INFO msg="Switching to" tab=1
+time=2026-12-17T18:26:30.575+05:30 level=INFO msg="Loading Nodes Config File"
+time=2026-12-17T18:26:30.575+05:30 level=INFO msg="Sync is disabled; running offline"
+time=2026-12-17T18:26:30.575+05:30 level=INFO msg="Sync is disabled; skipping receiver startup"
+time=2026-12-17T18:26:31.123+05:30 level=INFO msg="Input command" command=1
+time=2026-12-17T18:26:32.494+05:30 level=INFO msg="Input command" command=0
+time=2026-12-17T18:26:32.494+05:30 level=INFO msg="Closing Browser"
