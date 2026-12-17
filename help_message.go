@@ -8,12 +8,14 @@ import (
 	"strings"
 
 	"browser/quo/logger"
+	"browser/quo/nodes"
 	"browser/quo/tab"
+	"browser/quo/webpages"
 )
 
 var reader = bufio.NewReader(os.Stdin)
 
-func SInput() string {
+func sInput() string {
 	line, err := reader.ReadString('\n')
 	if err != nil {
 		fmt.Println("Error reading input:", err)
@@ -21,7 +23,7 @@ func SInput() string {
 	return strings.TrimSpace(line)
 }
 
-func NInput() int {
+func nInput() int {
 	var input int
 	_, err := fmt.Scanln(&input)
 	if err != nil {
@@ -32,7 +34,27 @@ func NInput() int {
 	return input
 }
 
-func HelpMenu() {
+func printInRows(rows int, msgs []string) {
+	cols := (len(msgs) + rows - 1) / rows
+	for r := 0; r < rows; r++ {
+		if r%3 == 0 {
+			fmt.Println()
+		}
+		for c := 0; c < cols; c++ {
+			i := c*rows + r
+			if i < len(msgs) {
+				if len(msgs[i]) == 0 {
+					fmt.Printf("%-25s", fmt.Sprintf(""))
+				} else {
+					fmt.Printf("%-25s", fmt.Sprintf("%d - %s", i, msgs[i]))
+				}
+			}
+		}
+		fmt.Println()
+	}
+}
+
+func HelpMenu(pages *webpages.Store, nodeStore *nodes.Store) {
 	msgs := []string{
 		0:  "Quit the browser",
 		1:  "Browser state",
@@ -48,12 +70,12 @@ func HelpMenu() {
 		11: "",
 		"Settings",
 	}
-	PrintInRows(6, msgs)
+	printInRows(6, msgs)
 
 	for {
 		// input
 		fmt.Print("\nEnter command: ")
-		input := NInput()
+		input := nInput()
 
 		// clearScreen()
 
@@ -65,9 +87,9 @@ func HelpMenu() {
 			QuitBrowser()
 			return
 		case 1:
-			BrowserState()
+			BrowserState(nodeStore)
 		case 2:
-			PrintInRows(6, msgs)
+			printInRows(6, msgs)
 		case 3:
 			tab.NewTab()
 		case 4:
@@ -82,26 +104,24 @@ func HelpMenu() {
 			}
 
 			fmt.Print("\nTab Id: ")
-			switchTabID := NInput()
+			switchTabID := nInput()
 			tab.SwitchTab(switchTabID)
 		case 5:
 			tab.CloseTab(tab.CurrentTabID)
 		case 6:
-			ReadWebpagesHistory()
+			if err := pages.LoadHistory(); err != nil {
+				logger.Log.Error("Failed to load history", "error", err)
+			}
 			currentTab := tab.GetCurrentTab()
-			// if currentTab.serving {
-			//     fmt.Printf("Already serving at port: %d\n", currentTab.port)
-			//     continue
-			// }
 
 			fmt.Println("Last Visited: ")
-			ListWebpages()
+			pages.List()
 
-			searchIndex := 1 // default to first webpage
+			searchIndex := 1
 
 			for {
 				fmt.Print("\nSearch query (use -y {id} to open the page or -n to go back): ")
-				searchQuery := strings.TrimSpace(SInput())
+				searchQuery := strings.TrimSpace(sInput())
 				parts := strings.Fields(searchQuery)
 
 				if len(parts) == 0 {
@@ -115,7 +135,6 @@ func HelpMenu() {
 							fmt.Println("invalid number")
 							continue
 						}
-
 						searchIndex = n
 					}
 					break
@@ -124,9 +143,8 @@ func HelpMenu() {
 					break
 				}
 
-				// if user did not perform any operation, that means they are searching for something
-				SearchWebpagesFolder(searchQuery)
-				ListWebpages()
+				pages.Search(searchQuery)
+				pages.List()
 			}
 
 			if searchIndex != 0 {
@@ -135,37 +153,35 @@ func HelpMenu() {
 					continue
 				}
 
-				pageIdx := searchIndex - 1
-				if pageIdx < 0 || pageIdx >= len(Webpages) {
+				page, ok := pages.Get(searchIndex - 1)
+				if !ok {
 					fmt.Println("Webpage not found")
 					continue
 				}
 
 				completed := make(chan bool)
-
 				currentTab.Command <- tab.Command{
 					Action:    "start_server",
-					PageName:  Webpages[pageIdx].Name,
-					PagePath:  Webpages[pageIdx].Path,
+					PageName:  page.Name,
+					PagePath:  page.Path,
 					Completed: completed,
 				}
-
 				<-completed
 
-				if err := UpdateHistory(Webpages[pageIdx].Name); err != nil {
+				if err := pages.UpdateHistory(page.Name); err != nil {
 					fmt.Println(err)
 				}
 			}
 		case 7:
 			tab.GetCurrentTab().CloseHost()
 		case 9:
-			SyncNodes()
+			nodeStore.Sync()
 		case len(msgs) - 1:
 			ListSettings()
 
 			for {
 				fmt.Print("\nSelect the setting ID to update (0 to go back): ")
-				settingId := NInput()
+				settingId := nInput()
 
 				if settingId == 0 {
 					break

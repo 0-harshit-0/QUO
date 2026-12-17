@@ -5,15 +5,17 @@ import (
 	"strings"
 
 	"browser/quo/logger"
+	"browser/quo/nodes"
 	"browser/quo/tab"
+	"browser/quo/webpages"
 )
 
 var shutdown = make(chan struct{})
-var ConfigDir string = "config"
-var CacheDir string = "cache"
+var ConfigDir string = "data/json_configs"
+var CacheDir string = "data/cache"
 var ReceiverStarted bool = false
 
-func BrowserState() {
+func BrowserState(nodeStore *nodes.Store) {
 	// ip, err := GetIPToUse()
 	// if err != nil {
 	// 	fmt.Printf("Error getting addresses: %v\n", err)
@@ -21,7 +23,7 @@ func BrowserState() {
 	// }
 
 	fmt.Printf("Current Tab: %d | Total tabs: %d | Current IP: %v | Receiver Started: %t | Nodes: %d\n",
-		tab.CurrentTabID, len(tab.Tabs), "ip", ReceiverStarted, len(AllNodes))
+		tab.CurrentTabID, len(tab.Tabs), "ip", ReceiverStarted, nodeStore.Count())
 }
 func QuitBrowser() {
 	//  When the channel(pipe) is closed, it signals each tab and closes active host.
@@ -39,9 +41,7 @@ func main() {
 
 	logger.Log.Info("Starting Browser")
 
-	tab.Init(shutdown)
-
-	// start a common winsock for the whole program
+	// start a common winsock for the whole software
 	InitWinsock()
 	defer CleanupWinsock()
 
@@ -57,26 +57,35 @@ func main() {
 
 	// load settings and files
 	LoadSettings()
-	LoadNodes()
 
 	// the quick-sync receiver
 	RecvFrom()
 
 	// starting a tab
+	tab.Init(shutdown)
 	tab.NewTab()
 
+	pages := webpages.New("webpages/pages_data", CacheDir)
+	if err := pages.LoadAll(); err != nil {
+		logger.Log.Error("Failed to load webpages", "error", err)
+	}
+
+	// loading nodes
+	nodeStore := nodes.New(ConfigDir)
+	if err := nodeStore.Load(); err != nil {
+		logger.Log.Error("Failed to load nodes", "error", err)
+	}
+
 	// show the browser state
-	BrowserState()
+	BrowserState(nodeStore)
 	fmt.Println()
 
 	// user I/O
-	done := make(chan struct{})
 	go func() {
 		// ReadWebpagesFolder(0, 10)
-		HelpMenu()
-		close(done)
+		HelpMenu(pages, nodeStore)
 	}()
-	<-done
+	<-shutdown
 
 	logger.Log.Info("Closing Browser")
 }
