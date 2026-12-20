@@ -27,51 +27,35 @@ var (
 	CurrentTabID        = 0
 	newTabID            = 1
 	portToUse    uint16 = 49153
-	shutdownCh   <-chan struct{}
 )
 
 const maxPort = 65535
 
-// Init sets the global shutdown channel from main
-func Init(shutdown <-chan struct{}) {
-	shutdownCh = shutdown
-}
-
 func (t *Tab) run() {
-	for {
-		select {
-		case cmd, ok := <-t.Command:
-			if !ok {
-				return
-			}
-			switch cmd.Action {
-			case "start_server":
-				logger.Log.Info("Open New Webpage", "name", cmd.PageName)
+	for cmd := range t.Command {
+		switch cmd.Action {
+		case "start_server":
+			logger.Log.Info("Open New Webpage", "name", cmd.PageName)
 
-				t.CloseHost()
-
-				if t.Serving {
-					logger.Log.Error("Already serving", "port", t.Port)
-					fmt.Printf("Already serving at port: %d\n", t.Port)
-					cmd.Completed <- true
-					continue
-				}
-
-				srv, err := startHost(cmd.PagePath, cmd.PageName, t.Port)
-				if err != nil {
-					fmt.Println(err)
-					cmd.Completed <- true
-					continue
-				}
-
-				t.server = srv
-				t.Serving = true
-				cmd.Completed <- true
-			}
-
-		case <-shutdownCh:
 			t.CloseHost()
-			return
+
+			if t.Serving {
+				logger.Log.Error("Already serving", "port", t.Port)
+				fmt.Printf("Already serving at port: %d\n", t.Port)
+				cmd.Completed <- true
+				continue
+			}
+
+			srv, err := startHost(cmd.PagePath, cmd.PageName, t.Port)
+			if err != nil {
+				fmt.Println(err)
+				cmd.Completed <- true
+				continue
+			}
+
+			t.server = srv
+			t.Serving = true
+			cmd.Completed <- true
 		}
 	}
 }
@@ -139,4 +123,24 @@ func CloseTab(id int) {
 		logger.Log.Info("No tab to close")
 		fmt.Println("No tab to close or something went wrong")
 	}
+}
+
+func CloseAllTabs() {
+	if len(Tabs) == 0 {
+		CurrentTabID = 0
+		logger.Log.Info("No tabs to close")
+		return
+	}
+
+	logger.Log.Info("Closing all tabs", "count", len(Tabs))
+
+	for id, t := range Tabs {
+		logger.Log.Info("Closing", "tab", id)
+		t.CloseHost()
+		close(t.Command)
+		delete(Tabs, id)
+	}
+
+	CurrentTabID = 0
+	logger.Log.Info("All tabs closed")
 }

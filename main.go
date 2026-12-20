@@ -8,24 +8,12 @@ import (
 	"browser/quo/nodes"
 	"browser/quo/quicksync"
 	"browser/quo/tab"
+	"browser/quo/ui"
 	"browser/quo/webpages"
 )
 
-var shutdown = make(chan struct{})
 var ConfigDir string = "data/json_configs"
 var CacheDir string = "data/cache"
-var ReceiverStarted bool = false
-
-func BrowserState(nodeStore *nodes.Store) {
-	fmt.Printf("Current Tab: %d | Total tabs: %d | Current IP: %v | Receiver Started: %t | Nodes: %d\n",
-		tab.CurrentTabID, len(tab.Tabs), quicksync.GetLocalIPs(), quicksync.ReceiverStarted, nodeStore.Count())
-}
-func QuitBrowser() {
-	//  When the channel(pipe) is closed, it signals each tab and closes active host.
-	//  After this it returns and the HelpMessage loop ends, which closes of the last goroutine and leads to a graceful shutdown
-	close(shutdown)
-	tab.Tabs = nil
-}
 
 func main() {
 	file, err := logger.Init(CacheDir)
@@ -49,7 +37,6 @@ func main() {
 	LoadSettings()
 
 	// starting a tab
-	tab.Init(shutdown)
 	tab.NewTab()
 
 	pages := webpages.New("webpages/pages_data", CacheDir)
@@ -72,16 +59,13 @@ func main() {
 	defer quicksync.Cleanup()
 	quicksync.RecvFrom()
 
-	// show the browser state
-	BrowserState(nodeStore)
-	fmt.Println()
-
 	// user I/O
-	go func() {
-		// ReadWebpagesFolder(0, 10)
-		HelpMenu(pages, nodeStore)
-	}()
-	<-shutdown
+	// go func() {
+	// 	// ReadWebpagesFolder(0, 10)
+	// 	HelpMenu(pages, nodeStore)
+	// }()
+	// <-shutdown
+	ui.Create(nodeStore, Settings.Sync)
 
 	logger.Log.Info("Closing Browser")
 }
