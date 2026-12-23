@@ -3,6 +3,7 @@ package ui
 import (
 	"browser/quo/nodes"
 	"browser/quo/quicksync"
+	"browser/quo/settings"
 	"browser/quo/tab"
 	"fmt"
 	"os"
@@ -15,21 +16,22 @@ type screen int
 const (
 	screenMain screen = iota
 	screenSwitchTab
+	screenSettings
 )
 
 type model struct {
-	choices     []string
-	subChoices  []int
-	cursor      int
-	selected    int
-	nodeStore   *nodes.Store
-	syncEnabled bool
-	localIPs    []string
-	screen      screen
-	status      string // optional feedback like "Tab does not exist"
+	choices       []string
+	subChoices    []int
+	cursor        int
+	selected      int
+	nodeStore     *nodes.Store
+	settingsStore *settings.Store
+	localIPs      []string
+	screen        screen
+	status        string // optional feedback like "Tab does not exist"
 }
 
-func initialModel(nodeStore *nodes.Store, syncEnabled bool) model {
+func initialModel(nodeStore *nodes.Store, settingsStore *settings.Store) model {
 	return model{
 		choices: []string{
 			"Quit",
@@ -42,17 +44,17 @@ func initialModel(nodeStore *nodes.Store, syncEnabled bool) model {
 			"Refresh Node List",
 			"Settings",
 		},
-		subChoices:  []int{},
-		selected:    -1,
-		nodeStore:   nodeStore,
-		syncEnabled: syncEnabled,
-		localIPs:    quicksync.GetLocalIPs(),
-		status:      "",
+		subChoices:    []int{},
+		selected:      -1,
+		nodeStore:     nodeStore,
+		settingsStore: settingsStore,
+		localIPs:      quicksync.GetLocalIPs(),
+		status:        "",
 	}
 }
 
-func Create(nodeStore *nodes.Store, syncEnabled bool) {
-	p := tea.NewProgram(initialModel(nodeStore, syncEnabled))
+func Create(nodeStore *nodes.Store, settingsStore *settings.Store) {
+	p := tea.NewProgram(initialModel(nodeStore, settingsStore))
 	if _, err := p.Run(); err != nil {
 		fmt.Printf("Alas, there's been an error: %v", err)
 		os.Exit(1)
@@ -62,7 +64,7 @@ func Create(nodeStore *nodes.Store, syncEnabled bool) {
 func (m model) formatState() string {
 	return fmt.Sprintf(
 		"Current Tab: %d | Total tabs: %d | Current IP: %v | Sync: %t | Nodes: %d",
-		tab.CurrentTabID, len(tab.Tabs), m.localIPs, m.syncEnabled, m.nodeStore.Count(),
+		tab.CurrentTabID, len(tab.Tabs), m.localIPs, m.settingsStore.Read().Sync, m.nodeStore.Count(),
 	)
 }
 
@@ -112,6 +114,13 @@ func (m model) updateMain(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			case "Close current tab":
 				tab.CloseTab(tab.CurrentTabID)
+			case "Settings":
+				m.subChoices = m.subChoices[:0]
+
+				m.subChoices = []int{1, 2, 3, 4}
+				m.screen = screenSettings
+				m.status = ""
+				m.cursor = 0
 			}
 		}
 	}
@@ -142,7 +151,41 @@ func (m model) updateSwitchTab(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor++
 			}
 		case "enter", "space":
-			fmt.Print(m.subChoices[m.cursor])
+			tab.SwitchTab(m.subChoices[m.cursor])
+		}
+	}
+
+	// Return the updated model to the Bubble Tea runtime for processing.
+	// Note that we're not returning a command.
+	return m, nil
+}
+func (m model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+
+	// Is it a key press?
+	case tea.KeyPressMsg:
+
+		// Cool, what was the actual key pressed?
+		switch msg.String() {
+
+		case "esc":
+			m.screen = screenMain
+			m.status = ""
+			m.cursor = 0
+		case "up", "w":
+			if m.cursor > 0 {
+				m.cursor--
+			}
+		case "down", "s":
+			if m.cursor < len(m.subChoices)-1 {
+				m.cursor++
+			}
+		case "enter", "space":
+			if err := m.settingsStore.Update(m.subChoices[m.cursor]); err != nil {
+				m.status = fmt.Sprintf("Failed to update setting: %v", err)
+			} else {
+				m.status = "Saved (restart browser to apply)"
+			}
 		}
 	}
 
@@ -192,6 +235,35 @@ func (m model) viewSwitchTab() string {
 	s += "\nUse arrow keys to navigate. ENTER to select and press ESC to go back.\n"
 	return s
 }
+func (m model) viewSettings() string {
+	cfg := m.settingsStore.Read()
+	s := ""
+
+	for i, id := range m.subChoices {
+		cursor := " "
+		if m.cursor == i {
+			cursor = ">"
+		}
+
+		var name string
+		var val bool
+		switch id {
+		case 1:
+			name, val = "Sync", cfg.Sync
+		case 2:
+			name, val = "Send Nodes", cfg.SendNodes
+		case 3:
+			name, val = "Receive Nodes", cfg.ReceiveNodes
+		case 4:
+			name, val = "Use Temp IPv6", cfg.UseTempIP6
+		}
+
+		s += fmt.Sprintf("%s %d - %s: %t\n", cursor, id, name, val)
+	}
+
+	s += "\nUse arrow keys to navigate. ENTER to toggle and press ESC to go back. Make sure to restart the browser after updating the settings.\n"
+	return s
+}
 
 func (m model) Init() tea.Cmd {
 	// Just return `nil`, which means "no I/O right now, please."
@@ -211,6 +283,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateMain(msg)
 		case screenSwitchTab:
 			return m.updateSwitchTab(msg)
+		case screenSettings:
+			return m.updateSettings(msg)
 		}
 	}
 
@@ -225,6 +299,8 @@ func (m model) View() tea.View {
 		body = m.viewMain()
 	case screenSwitchTab:
 		body = m.viewSwitchTab()
+	case screenSettings:
+		body = m.viewSettings()
 	}
 
 	s := m.formatState() + "\n\n" + body

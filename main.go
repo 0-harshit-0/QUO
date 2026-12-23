@@ -7,6 +7,7 @@ import (
 	"browser/quo/logger"
 	"browser/quo/nodes"
 	"browser/quo/quicksync"
+	"browser/quo/settings"
 	"browser/quo/tab"
 	"browser/quo/ui"
 	"browser/quo/webpages"
@@ -33,14 +34,9 @@ func main() {
 `
 	fmt.Println(strings.ReplaceAll(asciiName, "-", " "))
 
-	// load settings and files
-	LoadSettings()
-
-	// starting a tab
-	tab.NewTab()
-
-	pages := webpages.New("webpages/pages_data", CacheDir)
-	if err := pages.LoadAll(); err != nil {
+	// load settings
+	settingsStore := settings.New(ConfigDir)
+	if err := settingsStore.Load(); err != nil {
 		logger.Log.Error("Failed to load webpages", "error", err)
 	}
 
@@ -50,14 +46,23 @@ func main() {
 		logger.Log.Error("Failed to load nodes", "error", err)
 	}
 
+	pages := webpages.New("webpages/pages_data", CacheDir)
+	if err := pages.LoadAll(); err != nil {
+		logger.Log.Error("Failed to load webpages", "error", err)
+	}
+
 	// quick-sync
+	allSettings := settingsStore.Read()
 	quicksync.Init(nodeStore, quicksync.Options{
-		Sync:         Settings.Sync,
-		SendNodes:    Settings.SendNodes,
-		ReceiveNodes: Settings.ReceiveNodes,
+		Sync:         allSettings.Sync,
+		SendNodes:    allSettings.SendNodes,
+		ReceiveNodes: allSettings.ReceiveNodes,
 	})
 	defer quicksync.Cleanup()
 	quicksync.RecvFrom()
+
+	// starting a tab
+	tab.NewTab()
 
 	// user I/O
 	// go func() {
@@ -65,7 +70,7 @@ func main() {
 	// 	HelpMenu(pages, nodeStore)
 	// }()
 	// <-shutdown
-	ui.Create(nodeStore, Settings.Sync)
+	ui.Create(nodeStore, settingsStore)
 
 	logger.Log.Info("Closing Browser")
 }
