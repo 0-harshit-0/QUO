@@ -13,8 +13,7 @@ import (
 	"browser/quo/webpages"
 )
 
-var ConfigDir string = "data/json_configs"
-var CacheDir string = "data/cache"
+var CacheDir string = "/tmp/quo_cache"
 
 func main() {
 	file, err := logger.Init(CacheDir)
@@ -35,19 +34,19 @@ func main() {
 	fmt.Println(strings.ReplaceAll(asciiName, "-", " "))
 
 	// load settings
-	settingsStore := settings.New(ConfigDir)
+	settingsStore := settings.New("settings")
 	if err := settingsStore.Load(); err != nil {
 		logger.Log.Error("Failed to load webpages", "error", err)
 	}
 
 	// loading nodes
-	nodeStore := nodes.New(ConfigDir)
+	nodeStore := nodes.New("nodes")
 	if err := nodeStore.Load(); err != nil {
 		logger.Log.Error("Failed to load nodes", "error", err)
 	}
 
-	pages := webpages.New("webpages/pages_data", CacheDir)
-	if err := pages.LoadAll(); err != nil {
+	webpageStore := webpages.New("webpages/pages_data", CacheDir)
+	if err := webpageStore.Load(); err != nil {
 		logger.Log.Error("Failed to load webpages", "error", err)
 	}
 
@@ -70,7 +69,7 @@ func main() {
 	// 	HelpMenu(pages, nodeStore)
 	// }()
 	// <-shutdown
-	ui.Create(nodeStore, settingsStore)
+	ui.Create(nodeStore, settingsStore, webpageStore)
 
 	logger.Log.Info("Closing Browser")
 }
