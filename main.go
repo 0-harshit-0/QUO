@@ -45,9 +45,17 @@ func main() {
 		logger.Log.Error("Failed to load nodes", "error", err)
 	}
 
+	// starting a tab
+	tabStore := tab.New()
+	tabStore.NewTab()
+
+	// webpages
 	webpageStore := webpages.New("webpages/pages_data", CacheDir)
 	if err := webpageStore.Load(); err != nil {
 		logger.Log.Error("Failed to load webpages", "error", err)
+	}
+	if err := webpageStore.LoadHistory(); err != nil {
+		logger.Log.Error("Failed to load webpages history", "error", err)
 	}
 
 	// quick-sync
@@ -60,16 +68,13 @@ func main() {
 	defer quicksync.Cleanup()
 	quicksync.RecvFrom()
 
-	// starting a tab
-	tab.NewTab()
-
 	// user I/O
 	// go func() {
 	// 	// ReadWebpagesFolder(0, 10)
 	// 	HelpMenu(pages, nodeStore)
 	// }()
 	// <-shutdown
-	ui.Create(nodeStore, settingsStore, webpageStore)
+	ui.Create(settingsStore, nodeStore, tabStore, webpageStore)
 
 	logger.Log.Info("Closing Browser")
 }

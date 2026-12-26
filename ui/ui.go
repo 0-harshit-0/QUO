@@ -25,18 +25,19 @@ const (
 type model struct {
 	choices       []string
 	subChoices    []int
-	cursor        int
-	input         string
 	selected      int
-	nodeStore     *nodes.Store
 	settingsStore *settings.Store
+	nodeStore     *nodes.Store
+	tabStore      *tab.Store
 	webpageStore  *webpages.Store
 	localIPs      []string
+	status        string
 	screen        screen
-	status        string // optional feedback like "Tab does not exist"
+	input         string
+	cursor        int
 }
 
-func initialModel(nodeStore *nodes.Store, settingsStore *settings.Store, webpageStore *webpages.Store) model {
+func initialModel(settingsStore *settings.Store, nodeStore *nodes.Store, tabStore *tab.Store, webpageStore *webpages.Store) model {
 	return model{
 		choices: []string{
 			"Quit",
@@ -50,16 +51,17 @@ func initialModel(nodeStore *nodes.Store, settingsStore *settings.Store, webpage
 		},
 		subChoices:    []int{},
 		selected:      -1,
-		nodeStore:     nodeStore,
 		settingsStore: settingsStore,
+		nodeStore:     nodeStore,
+		tabStore:      tabStore,
 		webpageStore:  webpageStore,
 		localIPs:      quicksync.GetLocalIPs(),
 		status:        "",
 	}
 }
 
-func Create(nodeStore *nodes.Store, settingsStore *settings.Store, webpageStore *webpages.Store) {
-	p := tea.NewProgram(initialModel(nodeStore, settingsStore, webpageStore))
+func Create(settingsStore *settings.Store, nodeStore *nodes.Store, tabStore *tab.Store, webpageStore *webpages.Store) {
+	p := tea.NewProgram(initialModel(settingsStore, nodeStore, tabStore, webpageStore))
 	if _, err := p.Run(); err != nil {
 		fmt.Printf("Alas, there's been an error: %v", err)
 		os.Exit(1)
@@ -89,7 +91,7 @@ func (m *model) resetScreenToMain() {
 func (m model) formatState() string {
 	return fmt.Sprintf(
 		"Current Tab: %d | Total tabs: %d | Current IP: %v | Sync: %t | Nodes: %d",
-		tab.CurrentTabID, len(tab.Tabs), m.localIPs, m.settingsStore.Read().Sync, m.nodeStore.Count(),
+		m.tabStore.GetCurrentTabId(), len(m.tabStore.GetAllTabs()), m.localIPs, m.settingsStore.Read().Sync, m.nodeStore.Count(),
 	)
 }
 
@@ -104,7 +106,7 @@ func (m model) updateMain(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// These keys should exit the program.
 		case "esc", "q", "0":
-			tab.CloseAllTabs()
+			m.tabStore.CloseAllTabs()
 			return m, tea.Quit
 		case "up", "w":
 			m.cursorUp()
@@ -113,12 +115,12 @@ func (m model) updateMain(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter", "space":
 			switch m.choices[m.cursor] {
 			case "Quit":
-				tab.CloseAllTabs()
+				m.tabStore.CloseAllTabs()
 				return m, tea.Quit
 			case "New tab":
-				tab.NewTab()
+				m.tabStore.NewTab()
 			case "Switch tab":
-				for _, tab := range tab.Tabs {
+				for _, tab := range m.tabStore.GetAllTabs() {
 					m.subChoices = append(m.subChoices, tab.ID)
 				}
 				if len(m.subChoices) == 0 {
@@ -128,9 +130,8 @@ func (m model) updateMain(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.clearStatusChoices()
 				}
 			case "Close current tab":
-				tab.CloseTab(tab.CurrentTabID)
+				m.tabStore.CloseTab(m.tabStore.GetCurrentTabId())
 			case "Search Webpages":
-				m.webpageStore.LoadHistory()
 				m.screen = screenWebpageSearch
 				m.clearStatusChoices()
 			case "Settings":
@@ -165,7 +166,7 @@ func (m model) updateSwitchTab(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "down", "s":
 			m.cursorDown(len(m.subChoices))
 		case "enter", "space":
-			tab.SwitchTab(m.subChoices[m.cursor])
+			m.tabStore.SwitchTab(m.subChoices[m.cursor])
 		}
 	}
 
@@ -190,6 +191,7 @@ func (m model) updateWebpageSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.input = string(runes[:len(runes)-1])
 			}
 		case "enter", "space":
+			m.webpageStore.UpdateHistory(m.input)
 			fmt.Print(m.input)
 		default:
 			key := msg.String()
@@ -258,11 +260,7 @@ func (m model) viewSwitchTab() string {
 			cursor = ">"
 		}
 
-		t, ok := tab.Tabs[id]
-		if !ok {
-			continue
-		}
-
+		t := m.tabStore.GetTabById(id)
 		if t.Serving {
 			s += fmt.Sprintf("%s %d - Running a host on %d\n", cursor, t.ID, t.Port)
 		} else {
@@ -346,7 +344,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
-			tab.CloseAllTabs()
+			m.tabStore.CloseAllTabs()
 			return m, tea.Quit
 		}
 

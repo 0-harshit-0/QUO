@@ -1,6 +1,7 @@
 package webpages
 
 import (
+	"browser/quo/logger"
 	"encoding/json"
 	"errors"
 	"io"
@@ -125,27 +126,53 @@ func (s *Store) ReadHistory() []Webpage {
 	return s.history
 }
 
-// // UpdateHistory prepends name to history.json, keeping the latest 9 entries.
-// func (s *Store) UpdateHistory(name string) error {
-// 	history, err := s.LoadHistory()
-// 	if err != nil {
-// 		return err
-// 	}
-//
-// 	history = append([]string{name}, history...)
-// 	if len(history) > maxVisiblePages {
-// 		history = history[:maxVisiblePages]
-// 	}
-//
-// 	out, err := json.MarshalIndent(history, "", "  ")
-// 	if err != nil {
-// 		return err
-// 	}
-//
-// 	if err := os.MkdirAll(filepath.Dir(s.historyPath), 0755); err != nil {
-// 		return err
-// 	}
-//
-// 	logger.Log.Info("Update webpages history", "name", name)
-// 	return os.WriteFile(s.historyPath, out, 0644)
-// }
+// UpdateHistory prepends the matching webpage to history.json, keeping the latest 9 entries.
+func (s *Store) UpdateHistory(name string) error {
+	var entry Webpage
+	found := false
+	for _, p := range s.all {
+		if p.Name == name {
+			entry = p
+			found = true
+			break
+		}
+	}
+	if !found {
+		return errors.New("webpage not found: " + name)
+	}
+
+	// Build a fresh slice so s.history isn't modified if writing to disk fails.
+	next := make([]Webpage, 0, maxVisiblePages)
+	next = append(next, entry)
+	for _, p := range s.history {
+		if p.Name == name {
+			continue // avoid duplicate entries
+		}
+		if len(next) >= maxVisiblePages {
+			break
+		}
+		next = append(next, p)
+	}
+
+	// Re-number IDs to match display order (1..9).
+	for i := range next {
+		next[i].ID = i + 1
+	}
+
+	out, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(s.historyPath), 0755); err != nil {
+		return err
+	}
+
+	if err := os.WriteFile(s.historyPath, out, 0644); err != nil {
+		return err
+	}
+
+	s.history = next
+	logger.Log.Info("Update webpages history", "name", name)
+	return nil
+}

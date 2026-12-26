@@ -3,9 +3,12 @@ package tab
 import (
 	"fmt"
 	"net/http"
+	"slices"
 
 	"browser/quo/logger"
 )
+
+const maxPort = 65535
 
 type Command struct {
 	Action    string
@@ -22,14 +25,22 @@ type Tab struct {
 	Command chan Command
 }
 
-var (
-	Tabs                = make(map[int]*Tab)
-	CurrentTabID        = 0
-	newTabID            = 1
-	portToUse    uint16 = 49153
-)
+type Store struct {
+	all          []*Tab
+	currentTabId int
+	newTabID     int
+	portToUse    uint16
+}
 
-const maxPort = 65535
+// New creates a Store configured with the webpages root and cache directories.
+func New() *Store {
+	return &Store{
+		all:          make([]*Tab, 0, 30), // maximum 30 tabs can be opened.
+		currentTabId: 0,
+		newTabID:     1,
+		portToUse:    49153,
+	}
+}
 
 func (t *Tab) run() {
 	for cmd := range t.Command {
@@ -60,87 +71,126 @@ func (t *Tab) run() {
 	}
 }
 
-func GetCurrentTab() *Tab {
-	return Tabs[CurrentTabID]
-}
+func (s *Store) NewTab() {
+	logger.Log.Info("Opening New tab", "tab", s.newTabID)
 
-func NewTab() {
-	logger.Log.Info("Opening New tab", "tab", newTabID)
-
-	if portToUse > maxPort {
+	if s.portToUse > maxPort {
 		logger.Log.Error("Ran out of ports")
 		panic("No more tabs can be opened")
 	}
 
 	t := &Tab{
-		ID:      newTabID,
-		Port:    portToUse,
+		ID:      s.newTabID,
+		Port:    s.portToUse,
 		Serving: false,
 		server:  nil,
 		Command: make(chan Command),
 	}
 	go t.run()
-	Tabs[t.ID] = t
 
-	newTabID++
-	portToUse++
-
-	SwitchTab(t.ID)
+	s.all = append(s.all, t)
+	s.SwitchTab(t.ID)
+	s.newTabID++
+	s.portToUse++
 }
 
-func SwitchTab(id int) {
+func (s *Store) SwitchTab(id int) {
 	logger.Log.Info("Switching to", "tab", id)
 
-	if _, ok := Tabs[id]; ok {
-		CurrentTabID = id
-	} else {
+	for _, t := range s.all {
+		if t.ID == id {
+			s.currentTabId = id
+			break
+		}
+	}
+
+	if s.currentTabId != id {
 		logger.Log.Error("Tab does not exist")
 		fmt.Println("Tab does not exist")
 	}
 }
 
-func CloseTab(id int) {
+func (s *Store) CloseTab(id int) error {
 	logger.Log.Info("Closing", "tab", id)
 
-	t, ok := Tabs[id]
-	if ok {
-		t.CloseHost()
-		close(t.Command)
-		delete(Tabs, id)
-
-		if len(Tabs) == 0 {
-			CurrentTabID = 0
-			logger.Log.Info("All tabs closed")
-			return
-		}
-
-		for key := range Tabs {
-			CurrentTabID = key
-			logger.Log.Info("Switched to", "tab", CurrentTabID)
+	idx := -1
+	for i, t := range s.all {
+		if t.ID == id {
+			idx = i
 			break
 		}
-	} else {
-		logger.Log.Info("No tab to close")
-		fmt.Println("No tab to close or something went wrong")
 	}
+	if idx == -1 {
+		logger.Log.Info("No tab to close", "tab", id)
+		return fmt.Errorf("tab %d does not exist", id)
+	}
+
+	t := s.all[idx]
+	t.CloseHost()
+	close(t.Command)
+	s.all = slices.Delete(s.all, idx, idx+1)
+
+	if len(s.all) == 0 {
+		s.currentTabId = 0
+		logger.Log.Info("All tabs closed")
+		return nil
+	}
+
+	// Only reassign if the closed tab was the active one.
+	if s.currentTabId == id {
+		s.currentTabId = s.all[0].ID
+		logger.Log.Info("Switched to", "tab", s.currentTabId)
+	}
+	return nil
 }
 
-func CloseAllTabs() {
-	if len(Tabs) == 0 {
-		CurrentTabID = 0
+func (s *Store) CloseAllTabs() {
+	if len(s.all) == 0 {
+		s.currentTabId = 0
 		logger.Log.Info("No tabs to close")
 		return
 	}
 
-	logger.Log.Info("Closing all tabs", "count", len(Tabs))
+	logger.Log.Info("Closing all tabs", "count", len(s.all))
 
-	for id, t := range Tabs {
-		logger.Log.Info("Closing", "tab", id)
+	for _, t := range s.all {
+		logger.Log.Info("Closing", "tab", t.ID)
 		t.CloseHost()
 		close(t.Command)
-		delete(Tabs, id)
 	}
 
-	CurrentTabID = 0
+	clear(s.all)
+	s.all = s.all[:0]
+	s.currentTabId = 0
 	logger.Log.Info("All tabs closed")
+}
+
+func (s *Store) GetAllTabs() []*Tab {
+	return s.all
+}
+
+func (s *Store) GetCurrentTabId() int {
+	return s.currentTabId
+}
+
+func (s *Store) GetTabById(id int) *Tab {
+	var tab *Tab
+	for _, p := range s.all {
+		if p.ID == id {
+			tab = p
+			break
+		}
+	}
+	return tab
+}
+
+func (s *Store) GetCurrentTab() *Tab {
+	var tab *Tab
+	for _, p := range s.all {
+		if p.ID == s.currentTabId {
+			tab = p
+			break
+		}
+	}
+	return tab
 }
