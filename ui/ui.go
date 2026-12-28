@@ -134,6 +134,17 @@ func (m model) updateMain(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "Search Webpages":
 				m.screen = screenWebpageSearch
 				m.clearStatusChoices()
+			case "Close Webpage":
+				t := m.tabStore.GetCurrentTab()
+				if t == nil {
+					m.status = "No tab open"
+				} else if t.Page == "" {
+					m.status = "No webpage open on current tab"
+				} else if err := t.ClosePage(); err != nil {
+					m.status = fmt.Sprintf("Failed to close webpage: %v", err)
+				} else {
+					m.status = "Webpage closed"
+				}
 			case "Settings":
 				m.subChoices = []int{1, 2, 3, 4}
 				if len(m.subChoices) == 0 {
@@ -176,13 +187,8 @@ func (m model) updateSwitchTab(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 func (m model) updateWebpageSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-
-	// Is it a key press?
 	case tea.KeyPressMsg:
-
-		// Cool, what was the actual key pressed?
 		switch msg.String() {
-
 		case "esc":
 			m.resetScreenToMain()
 		case "backspace":
@@ -190,9 +196,45 @@ func (m model) updateWebpageSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				runes := []rune(m.input)
 				m.input = string(runes[:len(runes)-1])
 			}
-		case "enter", "space":
-			m.webpageStore.UpdateHistory(m.input)
-			fmt.Print(m.input)
+		case "enter":
+			name := m.input
+			if name == "" {
+				m.status = "Enter a site name"
+				return m, nil
+			}
+
+			t := m.tabStore.GetCurrentTab()
+			if t == nil {
+				m.status = "No tab open — create a tab first"
+				return m, nil
+			}
+
+			var target webpages.Webpage
+			found := false
+			for _, p := range m.webpageStore.Read() {
+				if p.Name == name {
+					target = p
+					found = true
+					break
+				}
+			}
+			if !found {
+				m.status = "Webpage not found: " + name
+				return m, nil
+			}
+
+			if err := t.OpenPage(target.Name, target.Path); err != nil {
+				m.status = fmt.Sprintf("Failed to open %s: %v", target.Name, err)
+				return m, nil
+			}
+
+			if err := m.webpageStore.UpdateHistory(target.Name); err != nil {
+				m.status = fmt.Sprintf("Opened %s (history save failed: %v)", target.Name, err)
+				return m, nil
+			}
+
+			m.resetScreenToMain()
+			m.status = fmt.Sprintf("Opened %s on tab %d", target.Name, t.ID)
 		default:
 			key := msg.String()
 			if utf8.RuneCountInString(key) == 1 {
@@ -201,8 +243,6 @@ func (m model) updateWebpageSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	// Return the updated model to the Bubble Tea runtime for processing.
-	// Note that we're not returning a command.
 	return m, nil
 }
 func (m model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -261,8 +301,11 @@ func (m model) viewSwitchTab() string {
 		}
 
 		t := m.tabStore.GetTabById(id)
-		if t.Serving {
-			s += fmt.Sprintf("%s %d - Running a host on %d\n", cursor, t.ID, t.Port)
+		if t == nil {
+			continue
+		}
+		if t.Page != "" {
+			s += fmt.Sprintf("%s %d - %s\n", cursor, t.ID, t.Page)
 		} else {
 			s += fmt.Sprintf("%s %d - Available\n", cursor, t.ID)
 		}
@@ -272,8 +315,8 @@ func (m model) viewSwitchTab() string {
 	return s
 }
 func (m model) viewWebpageSearch() string {
-	allPages := m.webpageStore.Read()
 	history := m.webpageStore.ReadHistory()
+	allPages := m.webpageStore.Read()
 
 	s := "History:\n"
 

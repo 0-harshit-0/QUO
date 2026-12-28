@@ -1,72 +1,139 @@
 package tab
 
 import (
+	"context"
 	"fmt"
-	"net/http"
+	"os"
 	"slices"
 
 	"browser/quo/logger"
 )
 
-const maxPort = 65535
-
 type Command struct {
 	Action    string
 	PageName  string
 	PagePath  string
-	Completed chan bool
+	Completed chan error
 }
 
 type Tab struct {
 	ID      int
-	Port    uint16
-	Serving bool
-	server  *http.Server
+	Page    string
 	Command chan Command
+	cancel  context.CancelFunc
+	tmpFile string
+	done    chan struct{}
 }
 
 type Store struct {
 	all          []*Tab
 	currentTabId int
 	newTabID     int
-	portToUse    uint16
 }
 
-// New creates a Store configured with the webpages root and cache directories.
+// New creates a Store for managing open terminal tabs.
 func New() *Store {
 	return &Store{
 		all:          make([]*Tab, 0, 30), // maximum 30 tabs can be opened.
 		currentTabId: 0,
 		newTabID:     1,
-		portToUse:    49153,
 	}
 }
 
+func (t *Tab) closeViewer() {
+	if t.cancel != nil {
+		t.cancel()
+		t.cancel = nil
+	}
+	if t.tmpFile != "" {
+		_ = os.Remove(t.tmpFile)
+		t.tmpFile = ""
+	}
+	t.Page = ""
+}
+
+func (t *Tab) OpenPage(name, path string) error {
+	completed := make(chan error, 1)
+	t.Command <- Command{
+		Action:    "open_page",
+		PageName:  name,
+		PagePath:  path,
+		Completed: completed,
+	}
+	return <-completed
+}
+
+func (t *Tab) ClosePage() error {
+	completed := make(chan error, 1)
+	t.Command <- Command{
+		Action:    "close_page",
+		Completed: completed,
+	}
+	return <-completed
+}
+
 func (t *Tab) run() {
+	defer func() {
+		t.closeViewer()
+		close(t.done)
+	}()
+
 	for cmd := range t.Command {
 		switch cmd.Action {
-		case "start_server":
+		case "open_page":
 			logger.Log.Info("Open New Webpage", "name", cmd.PageName)
 
-			t.CloseHost()
-
-			if t.Serving {
-				logger.Log.Error("Already serving", "port", t.Port)
-				fmt.Printf("Already serving at port: %d\n", t.Port)
-				cmd.Completed <- true
-				continue
-			}
-
-			srv, err := startHost(cmd.PagePath, cmd.PageName, t.Port)
+			b, err := renderFile(cmd.PagePath)
 			if err != nil {
-				fmt.Println(err)
-				cmd.Completed <- true
+				logger.Log.Error("Failed to render page", "path", cmd.PagePath, "error", err)
+				cmd.Completed <- err
 				continue
 			}
 
-			t.server = srv
-			t.Serving = true
-			cmd.Completed <- true
+			f, err := os.CreateTemp("", "quo-page-*")
+			if err != nil {
+				logger.Log.Error("Failed to create temp file", "error", err)
+				cmd.Completed <- err
+				continue
+			}
+			tmpPath := f.Name()
+			if _, err := f.Write(b); err != nil {
+				f.Close()
+				_ = os.Remove(tmpPath)
+				logger.Log.Error("Failed to write temp file", "error", err)
+				cmd.Completed <- err
+				continue
+			}
+			if err := f.Close(); err != nil {
+				_ = os.Remove(tmpPath)
+				logger.Log.Error("Failed to close temp file", "error", err)
+				cmd.Completed <- err
+				continue
+			}
+
+			t.closeViewer()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			proc, err := openTerminal(ctx, tmpPath)
+			if err != nil {
+				cancel()
+				_ = os.Remove(tmpPath)
+				logger.Log.Error("Failed to open terminal", "error", err)
+				cmd.Completed <- err
+				continue
+			}
+
+			t.cancel = cancel
+			t.tmpFile = tmpPath
+			t.Page = cmd.PageName
+			go func() { _ = proc.Wait() }() // reaps zombie when window closes
+
+			cmd.Completed <- nil
+
+		case "close_page":
+			logger.Log.Info("Closing webpage", "tab", t.ID, "name", t.Page)
+			t.closeViewer()
+			cmd.Completed <- nil
 		}
 	}
 }
@@ -74,24 +141,16 @@ func (t *Tab) run() {
 func (s *Store) NewTab() {
 	logger.Log.Info("Opening New tab", "tab", s.newTabID)
 
-	if s.portToUse > maxPort {
-		logger.Log.Error("Ran out of ports")
-		panic("No more tabs can be opened")
-	}
-
 	t := &Tab{
 		ID:      s.newTabID,
-		Port:    s.portToUse,
-		Serving: false,
-		server:  nil,
 		Command: make(chan Command),
+		done:    make(chan struct{}),
 	}
 	go t.run()
 
 	s.all = append(s.all, t)
 	s.SwitchTab(t.ID)
 	s.newTabID++
-	s.portToUse++
 }
 
 func (s *Store) SwitchTab(id int) {
@@ -105,8 +164,7 @@ func (s *Store) SwitchTab(id int) {
 	}
 
 	if s.currentTabId != id {
-		logger.Log.Error("Tab does not exist")
-		fmt.Println("Tab does not exist")
+		logger.Log.Error("Tab does not exist", "tab", id)
 	}
 }
 
@@ -126,9 +184,9 @@ func (s *Store) CloseTab(id int) error {
 	}
 
 	t := s.all[idx]
-	t.CloseHost()
-	close(t.Command)
 	s.all = slices.Delete(s.all, idx, idx+1)
+	close(t.Command)
+	<-t.done
 
 	if len(s.all) == 0 {
 		s.currentTabId = 0
@@ -136,7 +194,6 @@ func (s *Store) CloseTab(id int) error {
 		return nil
 	}
 
-	// Only reassign if the closed tab was the active one.
 	if s.currentTabId == id {
 		s.currentTabId = s.all[0].ID
 		logger.Log.Info("Switched to", "tab", s.currentTabId)
@@ -155,8 +212,8 @@ func (s *Store) CloseAllTabs() {
 
 	for _, t := range s.all {
 		logger.Log.Info("Closing", "tab", t.ID)
-		t.CloseHost()
 		close(t.Command)
+		<-t.done
 	}
 
 	clear(s.all)
@@ -174,23 +231,14 @@ func (s *Store) GetCurrentTabId() int {
 }
 
 func (s *Store) GetTabById(id int) *Tab {
-	var tab *Tab
 	for _, p := range s.all {
 		if p.ID == id {
-			tab = p
-			break
+			return p
 		}
 	}
-	return tab
+	return nil
 }
 
 func (s *Store) GetCurrentTab() *Tab {
-	var tab *Tab
-	for _, p := range s.all {
-		if p.ID == s.currentTabId {
-			tab = p
-			break
-		}
-	}
-	return tab
+	return s.GetTabById(s.currentTabId)
 }
