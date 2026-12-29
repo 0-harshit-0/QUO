@@ -18,9 +18,8 @@ type Options struct {
 }
 
 var (
-	ReceiverStarted bool
-	nodeStore       *nodes.Store
-	opts            Options
+	nodeStore *nodes.Store
+	opts      Options
 )
 
 // Init configures quicksync and only initializes platform networking when Sync is true.
@@ -39,27 +38,23 @@ func Init(store *nodes.Store, options Options) {
 // Cleanup closes the active socket and runs platform teardown (safe no-op when offline).
 func Cleanup() {
 	cleanupPlatform()
-	ReceiverStarted = false
 }
 
 func RecvFrom() bool {
 	if !opts.Sync {
-		fmt.Println("Sync is disabled (offline mode)")
+		// fmt.Println("Sync is disabled (offline mode)")
 		logger.Log.Info("Sync is disabled; skipping receiver startup")
-		ReceiverStarted = false
 		return false
 	}
 
 	if err := openSocket(); err != nil {
 		logger.Log.Error("Failed to start receiver", "error", err)
-		ReceiverStarted = false
 		return false
 	}
 
 	go recvLoop()
 
 	logger.Log.Info("Receiver started", "port", recvPort)
-	ReceiverStarted = true
 	return true
 }
 
@@ -74,7 +69,7 @@ func SendTo(dstAddr, datatype, data, syncFlag string) error {
 }
 
 func SyncNodes() {
-	if !opts.Sync || !ReceiverStarted || nodeStore == nil {
+	if !opts.Sync || nodeStore == nil {
 		fmt.Println("Sync is disabled")
 		return
 	}

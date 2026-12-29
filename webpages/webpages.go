@@ -1,15 +1,14 @@
 package webpages
 
 import (
+	"browser/quo/logger"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
-
-	"browser/quo/logger"
 )
 
 const maxVisiblePages = 9
@@ -26,8 +25,8 @@ type Webpage struct {
 type Store struct {
 	rootDir     string
 	historyPath string
-	all         []*Webpage
-	current     []*Webpage
+	all         []Webpage
+	history     []Webpage
 }
 
 // New creates a Store configured with the webpages root and cache directories.
@@ -35,122 +34,132 @@ func New(rootDir, cacheDir string) *Store {
 	return &Store{
 		rootDir:     rootDir,
 		historyPath: filepath.Join(cacheDir, "history.json"),
-		all:         make([]*Webpage, 0),
-		current:     make([]*Webpage, 0, maxVisiblePages),
+		all:         make([]Webpage, 0, maxVisiblePages),
+		history:     make([]Webpage, 0, maxVisiblePages),
 	}
 }
 
-// LoadAll scans rootDir and caches metadata for every webpage directory.
-func (s *Store) LoadAll() error {
-	entries, err := os.ReadDir(s.rootDir)
+func (s *Store) readWebpages(searchCallback func(name string) bool) error {
+	f, err := os.Open(s.rootDir)
 	if err != nil {
 		return err
 	}
+	defer f.Close()
 
 	s.all = s.all[:0]
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
+	for {
+		entries, err := f.ReadDir(3)
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+
+			if searchCallback != nil && !searchCallback(entry.Name()) {
+				continue
+			}
+
+			info, err := entry.Info()
+			if err != nil {
+				// Handle error (e.g., directory was deleted between ReadDir and Info)
+				continue
+			}
+
+			path := filepath.Join(s.rootDir, entry.Name())
+			s.all = append(s.all, Webpage{
+				ID:        len(s.all) + 1,
+				Name:      entry.Name(),
+				Path:      path,
+				UpdatedAt: info.ModTime(),
+			})
 		}
 
-		path := filepath.Join(s.rootDir, entry.Name())
-		info, err := os.Stat(path)
+		// io.EOF indicates we have reached the end of the directory
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
-			continue
+			return err
 		}
-
-		s.all = append(s.all, &Webpage{
-			ID:        len(s.all) + 1,
-			Name:      entry.Name(),
-			Path:      path,
-			UpdatedAt: info.ModTime(),
-		})
 	}
+
 	return nil
 }
 
-func (s *Store) readHistory() ([]string, error) {
+// LoadAll scans rootDir for every webpage directory.
+func (s *Store) Load() error {
+	return s.readWebpages(nil)
+}
+
+func (s *Store) LoadHistory() error {
 	data, err := os.ReadFile(s.historyPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
+			return nil
 		}
-		return nil, err
-	}
-
-	var history []string
-	if err := json.Unmarshal(data, &history); err != nil {
-		return nil, err
-	}
-	return history, nil
-}
-
-// LoadHistory populates the active view from history.json.
-func (s *Store) LoadHistory() error {
-	history, err := s.readHistory()
-	if err != nil {
 		return err
 	}
 
-	s.current = s.current[:0]
-	for _, name := range history {
-		path := filepath.Join(s.rootDir, name)
-		info, err := os.Stat(path)
-		if err != nil {
-			// Skip folders that no longer exist on disk
-			continue
-		}
-
-		s.current = append(s.current, &Webpage{
-			ID:        len(s.current) + 1,
-			Name:      name,
-			Path:      path,
-			UpdatedAt: info.ModTime(),
-		})
+	if err := json.Unmarshal(data, &s.history); err != nil {
+		return err
 	}
+
 	return nil
 }
 
 // Search filters cached webpages by prefix and stores up to maxVisiblePages results.
-func (s *Store) Search(query string) {
-	s.current = s.current[:0]
-	for _, page := range s.all {
-		if query != "" && !strings.HasPrefix(page.Name, query) {
-			continue
-		}
+func (s *Store) Search(query string) error {
+	// If query is empty, skip the callback entirely so all pages load
+	if query == "" {
+		return s.readWebpages(nil)
+	}
 
-		// Copy so updating the display ID doesn't mutate s.all
-		p := *page
-		p.ID = len(s.current) + 1
-		s.current = append(s.current, &p)
+	return s.readWebpages(func(pageName string) bool {
+		return strings.HasPrefix(pageName, query)
+	})
+}
 
-		if len(s.current) >= maxVisiblePages {
+func (s *Store) Read() []Webpage {
+	return s.all
+}
+
+func (s *Store) ReadHistory() []Webpage {
+	return s.history
+}
+
+// UpdateHistory prepends the matching webpage to history.json, keeping the latest 9 entries.
+func (s *Store) UpdateHistory(name string) error {
+	var entry Webpage
+	found := false
+	for _, p := range s.all {
+		if p.Name == name {
+			entry = p
+			found = true
 			break
 		}
 	}
-}
-
-// Get returns the webpage at the 0-based index in the active view.
-func (s *Store) Get(index int) (*Webpage, bool) {
-	if index < 0 || index >= len(s.current) {
-		return nil, false
-	}
-	return s.current[index], true
-}
-
-// UpdateHistory prepends name to history.json, keeping the latest 9 entries.
-func (s *Store) UpdateHistory(name string) error {
-	history, err := s.readHistory()
-	if err != nil {
-		return err
+	if !found {
+		return errors.New("webpage not found: " + name)
 	}
 
-	history = append([]string{name}, history...)
-	if len(history) > maxVisiblePages {
-		history = history[:maxVisiblePages]
+	// Build a fresh slice so s.history isn't modified if writing to disk fails.
+	next := make([]Webpage, 0, maxVisiblePages)
+	next = append(next, entry)
+	for _, p := range s.history {
+		if p.Name == name {
+			continue // avoid duplicate entries
+		}
+		if len(next) >= maxVisiblePages {
+			break
+		}
+		next = append(next, p)
 	}
 
-	out, err := json.MarshalIndent(history, "", "  ")
+	// Re-number IDs to match display order (1..9).
+	for i := range next {
+		next[i].ID = i + 1
+	}
+
+	out, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -159,18 +168,11 @@ func (s *Store) UpdateHistory(name string) error {
 		return err
 	}
 
-	logger.Log.Info("Update webpages history", "name", name)
-	return os.WriteFile(s.historyPath, out, 0644)
-}
-
-// List prints the active view to stdout.
-func (s *Store) List() {
-	for i, site := range s.current {
-		fmt.Printf(
-			"%d - %s | Last Updated: %s\n",
-			i+1,
-			site.Name,
-			site.UpdatedAt.Format("2006-01-02 15:04:05"),
-		)
+	if err := os.WriteFile(s.historyPath, out, 0644); err != nil {
+		return err
 	}
+
+	s.history = next
+	logger.Log.Info("Update webpages history", "name", name)
+	return nil
 }
