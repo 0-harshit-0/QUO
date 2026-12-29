@@ -47,7 +47,7 @@ func initialModel(settingsStore *settings.Store, nodeStore *nodes.Store, tabStor
 			"Search Webpages",
 			"Close Webpage",
 			// "Sync Nodes",
-			"Settings",
+			// "Settings",
 		},
 		subChoices:    []int{},
 		selected:      -1,

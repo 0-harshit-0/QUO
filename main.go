@@ -46,7 +46,7 @@ func main() {
 	}
 
 	// starting a tab
-	tabStore := tab.New()
+	tabStore := tab.New(CacheDir)
 	tabStore.NewTab()
 
 	// webpages

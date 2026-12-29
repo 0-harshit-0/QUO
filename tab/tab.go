@@ -29,14 +29,16 @@ type Store struct {
 	all          []*Tab
 	currentTabId int
 	newTabID     int
+	cacheDirPath string
 }
 
 // New creates a Store for managing open terminal tabs.
-func New() *Store {
+func New(cacheDir string) *Store {
 	return &Store{
 		all:          make([]*Tab, 0, 30), // maximum 30 tabs can be opened.
 		currentTabId: 0,
 		newTabID:     1,
+		cacheDirPath: cacheDir,
 	}
 }
 
@@ -72,7 +74,7 @@ func (t *Tab) ClosePage() error {
 	return <-completed
 }
 
-func (t *Tab) run() {
+func (t *Tab) run(cacheDirPath string) {
 	defer func() {
 		t.closeViewer()
 		close(t.done)
@@ -90,7 +92,7 @@ func (t *Tab) run() {
 				continue
 			}
 
-			f, err := os.CreateTemp("", "quo-page-*")
+			f, err := os.CreateTemp(cacheDirPath, "quo-page-*")
 			if err != nil {
 				logger.Log.Error("Failed to create temp file", "error", err)
 				cmd.Completed <- err
@@ -126,7 +128,21 @@ func (t *Tab) run() {
 			t.cancel = cancel
 			t.tmpFile = tmpPath
 			t.Page = cmd.PageName
-			go func() { _ = proc.Wait() }() // reaps zombie when window closes
+			go func() {
+				err := proc.Wait()
+				if ctx.Err() != nil {
+					return // closed or replaced by UI
+				}
+				if err != nil {
+					logger.Log.Error("Viewer exited with error", "tab", t.ID, "error", err)
+				} else {
+					logger.Log.Info("Viewer closed directly", "tab", t.ID)
+				}
+				if t.tmpFile == tmpPath {
+					t.closeViewer()
+				}
+
+			}() // reaps zombie when window closes
 
 			cmd.Completed <- nil
 
@@ -146,7 +162,7 @@ func (s *Store) NewTab() {
 		Command: make(chan Command),
 		done:    make(chan struct{}),
 	}
-	go t.run()
+	go t.run(s.cacheDirPath)
 
 	s.all = append(s.all, t)
 	s.SwitchTab(t.ID)
